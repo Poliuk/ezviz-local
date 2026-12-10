@@ -45,6 +45,17 @@ Ported, from pyezvizapi/streaming/local/hcnetsdk/:
                     hcnetsdk_command_port_control_frame,
                     HcNetSdkCommandPortControlTemplate.to_frame
 
+lib/talk.js is a JavaScript port of parts of pyezvizapi 2.9.1 (same author and
+license), streaming/local/hcnetsdk/talk.py: the format query and START command
+ids and body tails, the AAC profile check, the reply status rule
+(_validated_reply), the login capability bit that selects the extended START,
+the host-to-camera frame layout and the camera-to-host record layout
+(_read_record, receive_audio). Not ported: the endpoint and serial checks,
+the duration limit, and the file reader. adtsSplitter is our own. The keepalive
+command id (0x30006) is the one pyezvizapi's streaming/local/session.py sends
+on a video socket; sending it on the login socket during talk comes from our
+own observation of a camera we own.
+
 Changes from the original:
 
   - RSA PKCS#1 v1.5 decryption is done with BigInt instead of PyCryptodome
@@ -55,7 +66,7 @@ Changes from the original:
     frame longer than 64 KiB is rejected.
   - Not ported: the login-candidate fallbacks, port 8443/TLS login, the
     control-template addend, addend_delta, mask_seed and body-tail
-    transforms, media streaming, STDXML/ISAPI and config reads.
+    transforms, RTSP media streaming, STDXML/ISAPI and config reads.
 
 The test fixtures in test/fixtures/ were recorded by running pyezvizapi 2.5.1
 against a fake camera on 127.0.0.1 with a fake password, a fake serial number

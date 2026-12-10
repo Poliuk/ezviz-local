@@ -105,6 +105,36 @@ retransmitted after your stop. A
 `control`-phase error with `err.frameSent === false` means the frame was never
 written.
 
+## Talk through the camera's speaker
+
+`openTalk()` is two-way audio over the same command port, with no RTSP and no
+transcoding on the camera side. It logs in, checks that the camera wants AAC,
+starts talk and keeps the call open until you close it.
+
+```js
+const { openTalk, adtsSplitter } = require('ezviz-local');
+
+const talk = await openTalk({ host: '192.0.2.10', password: process.env.EZVIZ_PASSWORD });
+talk.on('audio', (adts) => {}); // the camera's microphone, one ADTS frame each
+talk.on('close', (err) => {}); // once, when either socket ends; err is undefined after close()
+
+// Pace it yourself: one frame every 64 ms.
+talk.sendFrame(frame); // one whole ADTS frame; returns what socket.write returns
+
+await talk.close(); // safe to call again
+```
+
+The audio must be AAC-LC, 16 kHz, mono, 32 kbps, as ADTS, with 1024 samples per
+frame, so one frame per 64 ms. The camera does not convert anything: other
+rates or codecs play as noise or not at all. `talk.format` says the same.
+`adtsSplitter()` returns a function that cuts a byte stream, such as ffmpeg's
+output, into whole frames: `split(chunk)` gives the complete frames and keeps
+the rest for the next call.
+
+The camera's speaker volume is a camera setting that talk does not change. If
+you hear nothing, check it first. Errors are `EzvizLanError`, as above, plus
+`unsupported` (the camera wants another format) and `refused` (START refused).
+
 ## Cloud: feature switches and settings
 
 An EZVIZ C6N won't change its *feature switches* (privacy, the status LED, sleep,

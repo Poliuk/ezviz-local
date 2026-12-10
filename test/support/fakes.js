@@ -49,10 +49,16 @@ function frameReader(onFrame) {
  * it works with any client key.
  *
  * options.authFail        answer every login with an all-zero session id
+ * options.loginFlags    make the login reply 0x61 bytes long, with this byte at
+ *                          offset 0x60 (bit 0 selects the extended talk START)
+ * options.onCommand(ev)  take every control frame instead of the PTZ path.
+ *                          ev is { commandId, tail, sock, n }; the fake
+ *                          answers nothing by itself
  * options.onControl(cmd, n) return 'ack' (default), 'close', 'silent', or a
  *                          number of ms to delay the ack by, for the n-th
  *                          control frame (0-based)
  *
+ * .sockets lists every accepted connection, in order.
  * .resets counts connections the client closed with a TCP reset.
  */
 async function fakeCommandPort(options = {}) {
@@ -89,10 +95,13 @@ async function fakeCommandPort(options = {}) {
           sock.write(P.buildFrame(Buffer.concat([ct, crypto.randomBytes(64)]), 0x10));
         } else if (family === P.LOGIN_FAMILY) {
           events.push({ type: 'login', at: Date.now() });
-          const body = Buffer.alloc(48);
+          const body = Buffer.alloc(options.loginFlags === undefined ? 48 : 0x61);
+          if (options.loginFlags !== undefined) body[0x60] = options.loginFlags;
           if (!options.authFail) body.writeUInt32BE(0x01020304, 0);
           body.write('FAKE00001', 4, 'ascii');
           sock.write(P.buildFrame(body, 0x1234));
+        } else if (family === P.CONTROL_FAMILY && options.onCommand) {
+          options.onCommand({ commandId: frame.readUInt32BE(12), tail: frame.subarray(32), sock, n: controls++ });
         } else if (family === P.CONTROL_FAMILY) {
           const tail = frame.subarray(32);
           const ev = {
@@ -126,6 +135,7 @@ async function fakeCommandPort(options = {}) {
   return {
     port,
     events,
+    sockets,
     commands: () => events.filter((e) => e.type === 'control').map((e) => e.command),
     get connections() {
       return connections;
@@ -139,6 +149,15 @@ async function fakeCommandPort(options = {}) {
       await stopper(server, sockets)();
     },
   };
+}
+
+/**
+ * Stop parsing command-port frames on `sock` and hand it every later byte.
+ * Call it from options.onCommand, once the last frame has been read.
+ */
+function takeOver(sock, onData) {
+  sock.removeAllListeners('data');
+  sock.on('data', onData);
 }
 
 /** A TCP listener that records how many bytes anyone sent it. */
@@ -295,4 +314,4 @@ async function fakeRtsp(options = {}) {
   };
 }
 
-module.exports = { fakeCommandPort, fakeListener, fakeRtsp, closedPort, frameReader, listen, ACK };
+module.exports = { fakeCommandPort, fakeListener, fakeRtsp, closedPort, takeOver, frameReader, listen, ACK };

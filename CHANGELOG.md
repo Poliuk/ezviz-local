@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- `openTalk()`: two-way talk on the command port. The host sends AAC-LC
+  (16 kHz, mono, 32 kbps, one ADTS frame per 64 ms) to the camera's speaker and
+  gets the camera's microphone back as `'audio'` events. It keeps the call
+  alive with a keepalive on the login socket; without one the camera hangs up
+  after 10 seconds. `adtsSplitter()` cuts an ADTS byte stream into frames.
+  Heard on a real EZVIZ C6N, in calls of up to 44 seconds. See the README and
+  docs/PROTOCOL.md.
+
 ## 0.2.0
 
 - `cloud`: a new module to control the device features an EZVIZ camera does not

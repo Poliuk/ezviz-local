@@ -216,3 +216,53 @@ In go2rtc, an RTSP source with `#backchannel=1` uses this track and
 `#backchannel=0` leaves it out. go2rtc 1.9.9 asks for the backchannel by
 default on a plain RTSP URL, so put `#backchannel=0` on every stream that is
 only for watching and keep a separate stream for talking.
+
+## Two-way talk on the command port
+
+`openTalk()` (lib/talk.js) sends audio to the camera's speaker over the command
+port. The sequence was heard working on our C6N; it follows pyEzvizApi 2.9.1
+(`streaming/local/hcnetsdk/talk.py`). Three sockets, all to port 8000:
+
+1. **Login** on socket A, as for any command. Keep it open for the whole call.
+   If the login reply body is at least 0x61 bytes and `body[0x60] & 1` is set,
+   START uses the extended tail (step 3).
+2. **Format query** on a new socket: control frame `0x110044`, body tail
+   `BE32 0, 0x01, 31 zero bytes` (36 bytes; channel 0). The reply body must
+   start with `07 01 03`: AAC-LC, 16 kHz, 32 kbps. Anything else is refused by
+   the library. Close this socket.
+3. **START** on another new socket, with TCP_NODELAY: control frame `0x111030`,
+   body tail `BE32 0` (4 bytes), or `BE32 0` and 60 zero bytes (64 bytes) when
+   extended. The reply status must be 1.
+
+Send both control frames right after login: the auth word is only valid for a
+few seconds.
+
+A reply status is header word 8. With the `0x80000000` bit set (and not
+`0xffffffff`) the bit is cleared and the body starts with a short extension
+whose first byte is its length (1 to 12, and no more than the body); skip it.
+Status 1 is success; the detail word (header word 12) is only for messages.
+
+On the START socket, host to camera, each audio frame is `BE32 length` and one
+ADTS frame. The length is the frame only, not counting the 4 bytes. Frames are
+AAC-LC, 16 kHz, mono, one block, 1024 samples, so one every 64 ms; the caller
+paces them.
+
+Camera to host, the same socket carries records: `BE32 total length` (the 8
+header bytes included), `LE32 kind`, then the body. Kind 2 is a control record
+and is skipped. Any other kind carries ADTS audio from the camera's microphone,
+sometimes more than one frame. Records are at most 32768 bytes.
+
+The camera hangs up 10 seconds after START unless socket A carries a
+keepalive: a control frame with command `0x30006`, no tail, and an auth word
+whose addend is the session id plus the whole seconds since the login. The
+camera does not answer it. `openTalk()` sends one every 4 seconds. Seen on a
+C6N: without it both sockets close at 10 seconds; with it a 30 second call ran
+to the end. The same frame on a new connection is answered with status 13 and
+does not keep the call open.
+
+Closing the START socket and socket A ends the call. The camera's speaker
+volume is a camera setting that talk does not change.
+
+What we are not sure of: other models, whether the extended tail changes
+anything audible on a camera that sets the capability bit (our C6N does not),
+and how the camera reacts to frames sent faster or slower than 64 ms.
