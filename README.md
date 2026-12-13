@@ -116,7 +116,7 @@ const { openTalk, adtsSplitter } = require('ezviz-local');
 
 const talk = await openTalk({ host: '192.0.2.10', password: process.env.EZVIZ_PASSWORD });
 talk.on('audio', (adts) => {}); // the camera's microphone, one ADTS frame each
-talk.on('close', (err) => {}); // once, when either socket ends; err is undefined after close()
+talk.on('close', (err) => {}); // once, when the audio socket ends; err is undefined after close()
 
 // Pace it yourself: one frame every 64 ms.
 talk.sendFrame(frame); // one whole ADTS frame; returns what socket.write returns

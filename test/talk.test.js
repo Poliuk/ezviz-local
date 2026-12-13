@@ -199,14 +199,33 @@ test('the camera closing mid-call emits close once, with an error', async () => 
   });
 });
 
-test('the login socket ending also ends the call, and the media socket is closed', async () => {
-  await withTalk({}, async (talk, cam) => {
-    const closed = once(talk, 'close');
+test('the camera closing the login socket does not end the call', async () => {
+  const cam = await talkCamera();
+  const talk = await openTalk({ host: '127.0.0.1', port: cam.port, password: 'ABCDEF', timeoutMs: 2000, keepaliveMs: 30 });
+  try {
+    const closes = [];
+    talk.on('close', (err) => closes.push(err));
     cam.fake.sockets[0].destroy();
-    const [err] = await closed;
-    assert.ok(err instanceof EzvizLanError);
+    await until(() => talk.login.socket.closed, 'login socket closed');
+    let writes = 0;
+    const write = talk.login.socket.write.bind(talk.login.socket);
+    talk.login.socket.write = (...args) => {
+      writes += 1;
+      return write(...args);
+    };
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(writes, 0);
+    assert.deepEqual(closes, []);
+    assert.equal(talk.closed, false);
+    talk.sendFrame(adts(80));
+    await until(() => cam.received.length === 1, 'a frame');
+    await talk.close();
+    assert.deepEqual(closes, [undefined]);
     await until(() => cam.mediaClosed, 'media socket closed');
-  });
+  } finally {
+    await talk.close();
+    await cam.stop();
+  }
 });
 
 test('a keepalive goes out on the login socket, and stops with the call', async () => {

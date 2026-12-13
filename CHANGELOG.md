@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- `openTalk()` calls no longer end at about two minutes. The camera closes the
+  login socket about 120 seconds after the login, whatever it carries, and the
+  call was ended with it. Now a call goes on until the audio socket closes or
+  `close()` is called, and the keepalive stops when the login socket goes.
+
 ## 0.3.0
 
 - `openTalk()`: two-way talk on the command port. The host sends AAC-LC

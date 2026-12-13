@@ -223,9 +223,10 @@ only for watching and keep a separate stream for talking.
 port. The sequence was heard working on our C6N; it follows pyEzvizApi 2.9.1
 (`streaming/local/hcnetsdk/talk.py`). Three sockets, all to port 8000:
 
-1. **Login** on socket A, as for any command. Keep it open for the whole call.
-   If the login reply body is at least 0x61 bytes and `body[0x60] & 1` is set,
-   START uses the extended tail (step 3).
+1. **Login** on socket A, as for any command. Keep it open: the camera closes
+   it itself after about two minutes (see below). If the login reply body is
+   at least 0x61 bytes and `body[0x60] & 1` is set, START uses the extended
+   tail (step 3).
 2. **Format query** on a new socket: control frame `0x110044`, body tail
    `BE32 0, 0x01, 31 zero bytes` (36 bytes; channel 0). The reply body must
    start with `07 01 03`: AAC-LC, 16 kHz, 32 kbps. Anything else is refused by
@@ -252,13 +253,32 @@ header bytes included), `LE32 kind`, then the body. Kind 2 is a control record
 and is skipped. Any other kind carries ADTS audio from the camera's microphone,
 sometimes more than one frame. Records are at most 32768 bytes.
 
-The camera hangs up 10 seconds after START unless socket A carries a
-keepalive: a control frame with command `0x30006`, no tail, and an auth word
-whose addend is the session id plus the whole seconds since the login. The
-camera does not answer it. `openTalk()` sends one every 4 seconds. Seen on a
-C6N: without it both sockets close at 10 seconds; with it a 30 second call ran
-to the end. The same frame on a new connection is answered with status 13 and
-does not keep the call open.
+Socket A does not last the call. The camera closes it after 10 seconds with
+nothing on it, and about 120 seconds after the login whatever it carries: the
+first frame that arrives past that mark closes it (seen at 121 to 126 seconds,
+with a frame every 1 to 7 seconds). A keepalive holds it open until then: a
+control frame with command `0x30006`, no tail, and an auth word whose addend
+is the session id plus the whole seconds since the login. The camera answers
+nothing sent on socket A. `openTalk()` sends the keepalive every 4 seconds and
+stops when socket A closes. The same frame on a new connection is answered
+with status 13 and does not keep socket A open.
+
+The call ends when the START socket ends, not when socket A does. Until 0.3.1
+`openTalk()` ended it with socket A, which cut every call at about 124
+seconds. Seen on a C6N with the video preview (`0x30000`) on the media socket
+in place of talk: the stream ran on after the camera closed socket A, at 10
+seconds with no keepalive and at 124 seconds with one, and it ran for 200
+seconds with socket A closed by the host right after the login. The session
+outlives socket A too: with it closed right after the login, a format query on
+a new connection was answered with status 1 for 200 seconds. With talk, calls
+ran to 124 seconds and were cut there by the library; one past that mark has
+not been run yet.
+
+The addend is why the auth word above is only valid for a few seconds. A
+control frame whose addend is the session id alone is answered with status 151
+from about 8 seconds after the login (it worked at 5); one that adds the whole
+seconds since the login keeps working. After a frame with a later count, an
+earlier one is refused the same way.
 
 Closing the START socket and socket A ends the call. The camera's speaker
 volume is a camera setting that talk does not change.
