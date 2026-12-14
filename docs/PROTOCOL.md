@@ -270,9 +270,8 @@ in place of talk: the stream ran on after the camera closed socket A, at 10
 seconds with no keepalive and at 124 seconds with one, and it ran for 200
 seconds with socket A closed by the host right after the login. The session
 outlives socket A too: with it closed right after the login, a format query on
-a new connection was answered with status 1 for 200 seconds. With talk, calls
-ran to 124 seconds and were cut there by the library; one past that mark has
-not been run yet.
+a new connection was answered with status 1 for 200 seconds. With talk on
+0.3.1, a 30 minute call was heard to its end.
 
 The addend is why the auth word above is only valid for a few seconds. A
 control frame whose addend is the session id alone is answered with status 151
